@@ -80,6 +80,26 @@ jobs:
           echo "**Total:** $(go tool cover -func=cover.out | tail -1 | awk '{print $NF}')"
         } >> "$GITHUB_STEP_SUMMARY"
 
+    # Report only: deadcode can flag intentional test seams, so this is
+    # informational. `-test` roots the analysis at both the binary and the
+    # test binaries, so test-support code is not reported.
+    - name: Dead code report
+      continue-on-error: true
+      run: |
+        go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./... > deadcode.txt 2>&1 || true
+        cat deadcode.txt
+        {
+          echo "### Dead code (unreachable from binary and tests)"
+          echo ""
+          if [ -s deadcode.txt ]; then
+            echo '```'
+            cat deadcode.txt
+            echo '```'
+          else
+            echo "None reported."
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+
     - name: Upload coverage report
       uses: actions/upload-artifact@v7
       with:

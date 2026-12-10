@@ -101,31 +101,11 @@ func (sb *SearchBar) Hide() error {
 	return nil
 }
 
-// IsActive returns true if search bar is currently shown
-func (sb *SearchBar) IsActive() bool {
-	sb.mu.RLock()
-	defer sb.mu.RUnlock()
-	return sb.isActive
-}
-
 // GetText returns the current search text
 func (sb *SearchBar) GetText() string {
 	sb.mu.RLock()
 	defer sb.mu.RUnlock()
 	return sb.searchText
-}
-
-// SetText sets the search text programmatically
-func (sb *SearchBar) SetText(text string) {
-	sb.mu.Lock()
-	sb.searchText = text
-	sb.updateView()
-	sb.mu.Unlock()
-
-	// Call callback outside of lock to avoid deadlock: the onSearch handler
-	// runs synchronously on the main loop and may re-enter the SearchBar
-	// (e.g. GetText), which would deadlock against a held write lock.
-	sb.onSearch(text)
 }
 
 // HandleRune processes a character input
@@ -239,18 +219,4 @@ func (sb *SearchBar) updateView() {
 	// Show the search prompt with current text
 	prompt := "/" + sb.searchText + "_"
 	sb.view.WriteString(prompt)
-}
-
-// Resize updates the search bar position on terminal resize
-func (sb *SearchBar) Resize() error {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
-
-	if !sb.isActive || sb.view == nil {
-		return nil
-	}
-
-	maxX, maxY := sb.g.Size()
-	_, err := sb.g.SetView("search", 0, maxY-2, maxX-1, maxY, 0)
-	return err
 }

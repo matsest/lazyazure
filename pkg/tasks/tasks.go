@@ -56,8 +56,3 @@ func (tm *TaskManager) StopAll() {
 	}
 	tm.tasks = tm.tasks[:0]
 }
-
-// Close is an alias for StopAll for compatibility
-func (tm *TaskManager) Close() {
-	tm.StopAll()
-}

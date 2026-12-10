@@ -452,20 +452,6 @@ func (h *headlessGui) selectedRes() *domain.Resource {
 	return h.gui.selectedRes
 }
 
-// cursorPos returns the cursor of a view, read on the main loop.
-func (h *headlessGui) cursorPos(viewName string) (x, y int) {
-	h.t.Helper()
-	h.onView(func() {
-		v, err := h.g.View(viewName)
-		if err != nil {
-			h.t.Errorf("view %q not found: %v", viewName, err)
-			return
-		}
-		x, y = v.Cursor()
-	})
-	return x, y
-}
-
 // absIndex returns origin+cursor: the absolute selected list index.
 func (h *headlessGui) absIndex(viewName string) int {
 	h.t.Helper()

@@ -172,6 +172,12 @@ network calls) are skipped unless `LAZYAZURE_TEST_LIVE=1` is set. Keep it that
 way — new Azure-facing tests should either inject a fake transport
 (`pkg/azure/sdk_hermetic_test.go`) or be gated.
 
+Dead code is reported too: `make deadcode` runs `deadcode -test`, which lists
+functions unreachable from both the binary and the tests, and CI adds the
+findings to the job summary (non-blocking). It is empty today; keep it that
+way. Note that plain `go build`/`go vet` cannot detect unused package-level
+functions or methods.
+
 Coverage is **reported, not gated**: the workflow writes a per-package table to
 the job summary and uploads `cover.out`, `coverage.html` and the raw output as
 the `coverage` artifact. Locally use `make cover` (summary + worst-covered

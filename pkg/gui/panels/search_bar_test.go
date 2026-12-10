@@ -19,34 +19,12 @@ func TestNewSearchBar(t *testing.T) {
 		searchText: "",
 	}
 
-	if sb.IsActive() {
+	if sb.isActive {
 		t.Error("New search bar should not be active")
 	}
 
 	if sb.GetText() != "" {
 		t.Errorf("Expected empty text, got '%s'", sb.GetText())
-	}
-}
-
-func TestSearchBarSetText(t *testing.T) {
-	sb := &SearchBar{
-		searchText: "",
-	}
-
-	// Track callback invocations
-	var callbackText string
-	sb.onSearch = func(text string) {
-		callbackText = text
-	}
-
-	sb.SetText("hello")
-
-	if sb.GetText() != "hello" {
-		t.Errorf("Expected text 'hello', got '%s'", sb.GetText())
-	}
-
-	if callbackText != "hello" {
-		t.Errorf("Callback should have been called with 'hello', got '%s'", callbackText)
 	}
 }
 
@@ -270,29 +248,12 @@ func TestSearchBarConcurrency(t *testing.T) {
 	go func() {
 		for i := 0; i < 20; i++ {
 			sb.GetText()
-			sb.IsActive()
 		}
 		done <- true
 	}()
 
 	for i := 0; i < 3; i++ {
 		<-done
-	}
-}
-
-func TestSearchBarIsActive(t *testing.T) {
-	sb := &SearchBar{
-		isActive: false,
-	}
-
-	if sb.IsActive() {
-		t.Error("Should not be active initially")
-	}
-
-	sb.isActive = true
-
-	if !sb.IsActive() {
-		t.Error("Should be active after setting")
 	}
 }
 
@@ -305,11 +266,9 @@ func TestSearchBarCallbacksDoNotHoldLock(t *testing.T) {
 	sb := &SearchBar{}
 	sb.onCancel = func() {
 		_ = sb.GetText()
-		_ = sb.IsActive()
 	}
 	sb.onConfirm = func() {
 		_ = sb.GetText()
-		_ = sb.IsActive()
 	}
 
 	done := make(chan struct{})

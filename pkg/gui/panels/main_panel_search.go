@@ -106,17 +106,6 @@ func (mps *MainPanelSearch) GetCurrentMatch() (current, total int) {
 	return current, total
 }
 
-// GetCurrentMatchLine returns the line number of the current match
-func (mps *MainPanelSearch) GetCurrentMatchLine() int {
-	mps.mu.RLock()
-	defer mps.mu.RUnlock()
-
-	if mps.currentMatch >= 0 && mps.currentMatch < len(mps.matchIndices) {
-		return mps.matchIndices[mps.currentMatch]
-	}
-	return -1
-}
-
 // NextMatch moves to the next match and returns the line number
 func (mps *MainPanelSearch) NextMatch() int {
 	mps.mu.Lock()

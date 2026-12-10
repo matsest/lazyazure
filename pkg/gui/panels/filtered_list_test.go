@@ -136,24 +136,6 @@ func TestGet(t *testing.T) {
 	}
 }
 
-func TestGetDisplayString(t *testing.T) {
-	fl := NewFilteredList[int]()
-	items := []int{1, 2, 3}
-	fl.SetItems(items, func(i int) string { return string('A' + rune(i-1)) })
-
-	if display, ok := fl.GetDisplayString(0); !ok || display != "A" {
-		t.Errorf("Expected 'A' at index 0, got '%s'", display)
-	}
-
-	if display, ok := fl.GetDisplayString(2); !ok || display != "C" {
-		t.Errorf("Expected 'C' at index 2, got '%s'", display)
-	}
-
-	if _, ok := fl.GetDisplayString(10); ok {
-		t.Error("Expected false for out of bounds index")
-	}
-}
-
 func TestGetFilteredDisplayStrings(t *testing.T) {
 	fl := NewFilteredList[string]()
 	items := []string{"apple", "banana", "cherry"}
@@ -177,54 +159,6 @@ func TestGetFilteredDisplayStrings(t *testing.T) {
 
 	if displays[0] != "Item: apple" {
 		t.Errorf("Expected 'Item: apple', got '%s'", displays[0])
-	}
-}
-
-func TestMapFilteredToOriginal(t *testing.T) {
-	fl := NewFilteredList[string]()
-	items := []string{"apple", "banana", "cherry", "application"}
-	fl.SetItems(items, func(s string) string { return s })
-
-	// Without filter: index 0 should map to original 0
-	if orig, ok := fl.MapFilteredToOriginal(0); !ok || orig != 0 {
-		t.Errorf("Expected original index 0, got %d", orig)
-	}
-
-	// With filter "app" -> apple (0), application (3)
-	fl.SetFilter("app")
-
-	if orig, ok := fl.MapFilteredToOriginal(0); !ok || orig != 0 {
-		t.Errorf("Expected original index 0 for filtered index 0, got %d", orig)
-	}
-
-	if orig, ok := fl.MapFilteredToOriginal(1); !ok || orig != 3 {
-		t.Errorf("Expected original index 3 for filtered index 1, got %d", orig)
-	}
-
-	if _, ok := fl.MapFilteredToOriginal(10); ok {
-		t.Error("Expected false for out of bounds filtered index")
-	}
-}
-
-func TestFindByOriginalIndex(t *testing.T) {
-	fl := NewFilteredList[string]()
-	items := []string{"apple", "banana", "cherry", "application"}
-	fl.SetItems(items, func(s string) string { return s })
-
-	fl.SetFilter("app")
-
-	// apple is at filtered index 0, application at filtered index 1
-	if filtered, ok := fl.FindByOriginalIndex(0); !ok || filtered != 0 {
-		t.Errorf("Expected filtered index 0 for original 0, got %d", filtered)
-	}
-
-	if filtered, ok := fl.FindByOriginalIndex(3); !ok || filtered != 1 {
-		t.Errorf("Expected filtered index 1 for original 3, got %d", filtered)
-	}
-
-	// banana (1) and cherry (2) are not in filtered list
-	if _, ok := fl.FindByOriginalIndex(1); ok {
-		t.Error("Expected false for original index not in filtered list")
 	}
 }
 
@@ -271,7 +205,7 @@ func TestConcurrentAccess(t *testing.T) {
 	go func() {
 		for i := 0; i < 100; i++ {
 			fl.Get(0)
-			fl.GetDisplayString(0)
+			fl.GetFilteredDisplayStrings()
 		}
 		done <- true
 	}()

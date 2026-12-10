@@ -49,6 +49,10 @@ cover:
 	@echo ""
 	@echo "HTML report: make cover-html (opens through go tool cover)"
 
+.PHONY: deadcode
+deadcode:
+	@go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./...
+
 .PHONY: cover-html
 cover-html: cover
 	@go tool cover -html=cover.out
