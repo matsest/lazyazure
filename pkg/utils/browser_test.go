@@ -1,52 +1,53 @@
 package utils
 
 import (
-	"strings"
+	"errors"
 	"testing"
 )
 
-func TestOpenBrowser(t *testing.T) {
-	// We can't actually test that the browser opens in unit tests,
-	// but we can verify the function exists and can be called
-	// The underlying library handles the actual browser opening
+// stubOpenURL replaces the browser launcher for the duration of a test.
+// Tests must never invoke the real launcher: it would open browser windows.
+func stubOpenURL(t *testing.T, fn func(string) error) {
+	t.Helper()
+	orig := openURL
+	openURL = fn
+	t.Cleanup(func() { openURL = orig })
+}
 
-	tests := []struct {
-		name    string
-		url     string
-		wantErr bool
-	}{
-		{
-			name:    "Valid HTTPS URL",
-			url:     "https://portal.azure.com",
-			wantErr: false, // May fail if no browser available, but function should handle it
-		},
-		{
-			name:    "Valid HTTP URL",
-			url:     "http://example.com",
-			wantErr: false,
-		},
-		{
-			name:    "Azure Portal URL with fragment",
-			url:     "https://portal.azure.com/#@tenant/resource/subscriptions/123/overview",
-			wantErr: false,
-		},
+func TestOpenBrowserDelegatesURL(t *testing.T) {
+	urls := []string{
+		"https://portal.azure.com",
+		"http://example.com",
+		"https://portal.azure.com/#@tenant/resource/subscriptions/123/overview",
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Note: This test just verifies the function can be called.
-			// In CI environments without a display/browser, this will likely fail,
-			// but we don't want to fail the build for that.
-			err := OpenBrowser(tt.url)
-			if err != nil && !tt.wantErr {
-				// Log the error but don't fail - browser might not be available
-				t.Logf("OpenBrowser returned error (may be expected in headless environment): %v", err)
-				// Check that it's a sensible error, not a panic or programming error
-				if strings.Contains(err.Error(), "exec") || strings.Contains(err.Error(), "not found") {
-					// Expected errors when browser not available - pass silently
-					t.Skip("Browser not available in this environment")
-				}
-			}
-		})
+	var got []string
+	stubOpenURL(t, func(url string) error {
+		got = append(got, url)
+		return nil
+	})
+
+	for _, url := range urls {
+		if err := OpenBrowser(url); err != nil {
+			t.Fatalf("OpenBrowser(%q) returned error: %v", url, err)
+		}
+	}
+
+	if len(got) != len(urls) {
+		t.Fatalf("launcher called %d times, want %d", len(got), len(urls))
+	}
+	for i, url := range urls {
+		if got[i] != url {
+			t.Errorf("launcher arg %d = %q, want %q (URL must be passed through unchanged)", i, got[i], url)
+		}
+	}
+}
+
+func TestOpenBrowserPropagatesError(t *testing.T) {
+	wantErr := errors.New("no browser available")
+	stubOpenURL(t, func(string) error { return wantErr })
+
+	if err := OpenBrowser("https://example.com"); !errors.Is(err, wantErr) {
+		t.Fatalf("OpenBrowser error = %v, want %v", err, wantErr)
 	}
 }

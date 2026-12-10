@@ -71,7 +71,12 @@ process it within 3s — every view read is implicitly a deadlock check.
 3. **Assert concrete outcomes** (selected item, cursor index, window contents,
    frame color), not "something changed".
 4. **Read `Gui` state under `gui.mu`**; touch views only through `onView`.
-5. Keep assertions meaningful: when behavior looks odd, decide whether the app
+5. **Never cause real side effects.** A test must not open a browser or touch
+   the clipboard: substitute the launchers with
+   `utils.SetBrowserLauncherForTesting` / `utils.SetClipboardWriterForTesting`
+   (defer the returned restore). This is why `'o'` and `'c'` can be tested at
+   all - without a stub they would open real tabs / overwrite your clipboard.
+6. Keep assertions meaningful: when behavior looks odd, decide whether the app
    or the test is wrong — this harness has already caught real bugs
    (unreachable last rows via PgDn, refresh no-op after a cache hit, cursor
    restored outside the viewport, a version-display deadlock).
