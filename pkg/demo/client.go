@@ -47,7 +47,7 @@ func NewClient() *Client {
 
 // NewClientWithMode creates a new demo client with specified mode
 // Mode "1": Small dataset (2 subs, 4 RGs each, 2-4 resources each)
-// Mode "2": Large dataset (10 subs, 15 RGs each, 15 resources each)
+// Mode "2": Large dataset (15 subs, 20 RGs each, 15 resources each)
 func NewClientWithMode(mode string) *Client {
 	var data *DemoData
 	if mode == "2" {

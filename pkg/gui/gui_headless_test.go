@@ -1,9 +1,9 @@
 package gui
 
-// Headless behavior tests for the real Gui. These cover the risk areas from
-// AGENTS.md §7 (navigation/cursor math, panel focus + frame colors, refresh
-// cursor preservation, search callback flow, quit from every view) plus mouse
-// support - with precise assertions, no tmux, no sleeps.
+// Headless behavior tests for the real Gui. These cover the risk areas called
+// out in AGENTS.md → Common issues → fixes (navigation/cursor math, panel focus
+// + frame colors, refresh cursor preservation, search callback flow, quit from
+// every view) plus mouse support - with precise assertions, no tmux, no sleeps.
 
 import (
 	"regexp"

@@ -3345,7 +3345,8 @@ type GitHubRelease struct {
 func (gui *Gui) showVersionInfo(g *gocui.Gui, v *gocui.View) error {
 	// Copy/modify state under lock, then release BEFORE any gocui calls:
 	// UpdateAsync can block when the event queue is full, and holding gui.mu
-	// across it risks deadlock with the main loop (see AGENTS.md §1/§2).
+	// across it risks deadlock with the main loop (see AGENTS.md →
+	// Concurrency and gocui).
 	gui.mu.Lock()
 	// Cancel any existing timer
 	if gui.versionTimer != nil {

@@ -596,7 +596,7 @@ var resourceTypesForDemo = []struct {
 }
 
 // NewLargeDemoData creates a comprehensive demo dataset for realistic testing
-// 10 subscriptions × 15 resource groups × 15 resources = 2,250 total resources
+// 15 subscriptions × 20 resource groups × 15 resources = 4,500 total resources
 func NewLargeDemoData() *DemoData {
 	data := &DemoData{
 		User: &domain.User{
