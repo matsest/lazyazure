@@ -51,3 +51,35 @@ func TestOpenBrowserPropagatesError(t *testing.T) {
 		t.Fatalf("OpenBrowser error = %v, want %v", err, wantErr)
 	}
 }
+
+func TestBrowserLauncherHookRestores(t *testing.T) {
+	var calls []string
+	restoreOuter := SetBrowserLauncherForTesting(func(url string) error {
+		calls = append(calls, "outer:"+url)
+		return nil
+	})
+	defer restoreOuter()
+
+	restoreInner := SetBrowserLauncherForTesting(func(url string) error {
+		calls = append(calls, "inner:"+url)
+		return nil
+	})
+
+	if err := OpenBrowser("a"); err != nil {
+		t.Fatalf("OpenBrowser: %v", err)
+	}
+	restoreInner()
+	if err := OpenBrowser("b"); err != nil {
+		t.Fatalf("OpenBrowser after restore: %v", err)
+	}
+
+	want := []string{"inner:a", "outer:b"}
+	if len(calls) != len(want) {
+		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+	for i := range want {
+		if calls[i] != want[i] {
+			t.Fatalf("calls = %v, want %v", calls, want)
+		}
+	}
+}
