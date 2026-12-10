@@ -52,3 +52,8 @@ index.json
 # Coverage reports
 cover.out
 coverage.html
+
+# Generated CI/report outputs
+deadcode.txt
+deadcode-stderr.txt
+coverage-output.txt
