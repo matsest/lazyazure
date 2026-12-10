@@ -86,7 +86,15 @@ jobs:
     - name: Dead code report
       continue-on-error: true
       run: |
-        go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./... > deadcode.txt 2>&1 || true
+        # Findings go to stdout; module-download progress goes to stderr, so
+        # keep the streams apart or a cold cache shows up as "findings".
+        status=0
+        go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./... \
+          > deadcode.txt 2> deadcode-stderr.txt || status=$?
+        if [ "$status" -ne 0 ]; then
+          echo "::warning::deadcode exited $status"
+          cat deadcode-stderr.txt
+        fi
         cat deadcode.txt
         {
           echo "### Dead code (unreachable from binary and tests)"
@@ -95,6 +103,8 @@ jobs:
             echo '```'
             cat deadcode.txt
             echo '```'
+          elif [ "$status" -ne 0 ]; then
+            echo "Report unavailable (deadcode exited $status)."
           else
             echo "None reported."
           fi
