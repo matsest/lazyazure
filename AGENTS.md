@@ -227,7 +227,7 @@ When pressing `r` to refresh data, cursor positions are preserved:
 - Restore cursor position using `SetCursor(0, targetIndex)`
 - Update selection pointers to reference items from new data
 
-Implementation: See `loadSubscriptionsWithSelection()`, `loadResourceGroupsWithSelection()`, and `loadResourcesWithSelection()` functions
+Implementation: `refresh()` saves the selected IDs, reloads in one goroutine, then restores cursor/origin per panel (`setCursorWithOrigin`, using the view's inner height so the cursor stays visible). It is covered by the headless refresh tests in `pkg/gui/gui_headless_test.go`.
 
 #### Mouse Support
 - Mouse support is enabled via `gui.g.Mouse = true`
@@ -501,6 +501,7 @@ make test              # go test ./... (hermetic, ~3s)
 make test-race         # race detector
 make test-integration  # tmux end-to-end suite (builds first)
 make cover             # coverage summary + worst-covered functions
+make deadcode          # functions unreachable from the binary AND tests
 ```
 
 Key test files:
@@ -840,7 +841,7 @@ tools/
 - Don't use `fmt.Sprintf("%v", value)` for maps/arrays (shows ugly Go syntax)
 - Implement recursive formatting for nested structures
 - Use indentation to show hierarchy
-- Example: `formatPropertyValue()` for maps with nested key-value pairs
+- Example: `formatPropertyLines()` (builds summary lines for nested maps/slices)
 
 #### Sorting for Consistent UI
 - Map iteration order is random in Go

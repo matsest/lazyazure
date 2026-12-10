@@ -76,18 +76,6 @@ func (fl *FilteredList[T]) Get(idx int) (T, bool) {
 	return fl.allItems[fl.indices[idx]], true
 }
 
-// GetDisplayString returns the display string at the given filtered index
-func (fl *FilteredList[T]) GetDisplayString(idx int) (string, bool) {
-	fl.mu.RLock()
-	defer fl.mu.RUnlock()
-
-	if idx < 0 || idx >= len(fl.indices) {
-		return "", false
-	}
-
-	return fl.displayStrings[fl.indices[idx]], true
-}
-
 // GetFilteredDisplayStrings returns all display strings for filtered items
 func (fl *FilteredList[T]) GetFilteredDisplayStrings() []string {
 	fl.mu.RLock()
@@ -166,30 +154,6 @@ func (fl *FilteredList[T]) applyFilter() {
 		}
 	}
 	fl.indices = filtered
-}
-
-// MapFilteredToOriginal maps a filtered index back to the original index
-func (fl *FilteredList[T]) MapFilteredToOriginal(filteredIdx int) (int, bool) {
-	fl.mu.RLock()
-	defer fl.mu.RUnlock()
-
-	if filteredIdx < 0 || filteredIdx >= len(fl.indices) {
-		return -1, false
-	}
-	return fl.indices[filteredIdx], true
-}
-
-// FindByOriginalIndex finds the filtered index for a given original index
-func (fl *FilteredList[T]) FindByOriginalIndex(originalIdx int) (int, bool) {
-	fl.mu.RLock()
-	defer fl.mu.RUnlock()
-
-	for filteredIdx, idx := range fl.indices {
-		if idx == originalIdx {
-			return filteredIdx, true
-		}
-	}
-	return -1, false
 }
 
 // FindIndex finds the filtered index of the first item that matches the given predicate

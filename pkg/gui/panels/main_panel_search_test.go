@@ -181,11 +181,6 @@ func TestNextPrevMatch(t *testing.T) {
 		t.Fatalf("Expected 3 matches, got %d", mps.GetMatchCount())
 	}
 
-	// Initial match should be line 0
-	if line := mps.GetCurrentMatchLine(); line != 0 {
-		t.Errorf("Initial match should be line 0, got %d", line)
-	}
-
 	// Next match should be line 2
 	if line := mps.NextMatch(); line != 2 {
 		t.Errorf("Next match should be line 2, got %d", line)
@@ -343,10 +338,6 @@ func TestNoMatches(t *testing.T) {
 	current, total := mps.GetCurrentMatch()
 	if current != 0 || total != 0 {
 		t.Errorf("Expected (0, 0) for no matches, got (%d, %d)", current, total)
-	}
-
-	if mps.GetCurrentMatchLine() != -1 {
-		t.Error("GetCurrentMatchLine should return -1 when no matches")
 	}
 }
 
