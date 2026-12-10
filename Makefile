@@ -39,9 +39,23 @@ test-integration: build
 	done
 	@printf "\033[0;32m✓\033[0m All integration tests passed!\n"
 
+.PHONY: cover
+cover:
+	@go test -count=1 -coverprofile=cover.out ./...
+	@go tool cover -func=cover.out | tail -1
+	@echo ""
+	@echo "Worst-covered functions:"
+	@go tool cover -func=cover.out | awk '$$NF ~ /%/ && $$NF != "100.0%"' | sort -k3 -n | head -15
+	@echo ""
+	@echo "HTML report: make cover-html (opens through go tool cover)"
+
+.PHONY: cover-html
+cover-html: cover
+	@go tool cover -html=cover.out
+
 .PHONY: clean
 clean:
-	rm -f lazyazure
+	rm -f lazyazure cover.out coverage.html
 
 .PHONY: all
 all: test build

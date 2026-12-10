@@ -875,15 +875,6 @@ func (gui *Gui) onSearchEnter(g *gocui.Gui, v *gocui.View) error {
 	return nil
 }
 
-// onSearchEscape cancels the search
-func (gui *Gui) onSearchEscape(g *gocui.Gui, v *gocui.View) error {
-	if gui.searchBar != nil {
-		gui.searchBar.Cancel()
-		gui.endSearch()
-	}
-	return nil
-}
-
 // onSearchEscapeUnified handles Escape key for both search modes
 func (gui *Gui) onSearchEscapeUnified(g *gocui.Gui, v *gocui.View) error {
 	utils.Log("onSearchEscapeUnified: Escape pressed, searchTarget=%s", gui.searchTarget)
@@ -1006,16 +997,6 @@ func (gui *Gui) onMainPanelSearchDeleteWord(g *gocui.Gui, v *gocui.View) error {
 func (gui *Gui) onMainPanelSearchEnter(g *gocui.Gui, v *gocui.View) error {
 	if gui.searchBar != nil {
 		gui.searchBar.Confirm()
-		gui.endMainPanelSearch()
-	}
-	return nil
-}
-
-// onMainPanelSearchEscape cancels the main panel search
-func (gui *Gui) onMainPanelSearchEscape(g *gocui.Gui, v *gocui.View) error {
-	if gui.searchBar != nil {
-		gui.searchBar.Cancel()
-		gui.clearMainPanelSearch()
 		gui.endMainPanelSearch()
 	}
 	return nil

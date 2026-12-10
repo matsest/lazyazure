@@ -588,3 +588,28 @@ func (h *headlessGui) expectQuit() {
 		h.t.Fatal("app did not quit in time (possible deadlock)")
 	}
 }
+
+// searchText returns the list-search input text (read on the main loop, where
+// gui.searchBar is assigned).
+func (h *headlessGui) searchText() string {
+	h.t.Helper()
+	var text string
+	h.onView(func() {
+		if h.gui.searchBar != nil {
+			text = h.gui.searchBar.GetText()
+		}
+	})
+	return text
+}
+
+// mainSearchText returns the main-panel highlight-search query.
+func (h *headlessGui) mainSearchText() string {
+	h.t.Helper()
+	var text string
+	h.onView(func() {
+		if h.gui.mainPanelSearch != nil {
+			text = h.gui.mainPanelSearch.GetSearchText()
+		}
+	})
+	return text
+}

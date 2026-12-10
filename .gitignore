@@ -48,3 +48,7 @@ index.json
 
 # Working/development notes (not for commit)
 .scratch/
+
+# Coverage reports
+cover.out
+coverage.html

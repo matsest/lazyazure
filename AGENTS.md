@@ -500,6 +500,7 @@ Run tests frequently:
 make test              # go test ./... (hermetic, ~3s)
 make test-race         # race detector
 make test-integration  # tmux end-to-end suite (builds first)
+make cover             # coverage summary + worst-covered functions
 ```
 
 Key test files:
