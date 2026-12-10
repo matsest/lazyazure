@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/jesseduffield/gocui"
@@ -441,7 +440,8 @@ func TestHeadlessListSearch(t *testing.T) {
 	h.pressKey(tcell.KeyBackspace2)
 	h.waitFor("filter cleared by backspace", func() bool { return h.gui.subList.Len() == 3 })
 
-	// Escape cancels search and removes the search view
+	// Escape cancels search: the search view disappears AND the filter is
+	// cleared (a queued filter update must not outlive the cancel).
 	h.typeText("zu")
 	h.waitFor("zu filter", func() bool { return h.gui.subList.Len() == 1 })
 	h.pressKey(tcell.KeyEsc)
@@ -449,25 +449,7 @@ func TestHeadlessListSearch(t *testing.T) {
 		_, err := h.g.View("search")
 		return err != nil
 	})
-	{ // diagnostics retained briefly for flake investigation
-		deadline := time.Now().Add(headlessTimeout)
-		for h.gui.subList.Len() != 3 && time.Now().Before(deadline) {
-			time.Sleep(2 * time.Millisecond)
-		}
-		if n := h.gui.subList.Len(); n != 3 {
-			var view, text string
-			h.onView(func() {
-				if v := h.g.CurrentView(); v != nil {
-					view = v.Name()
-				}
-				if h.gui.searchBar != nil {
-					text = h.gui.searchBar.GetText()
-				}
-			})
-			t.Fatalf("after Escape: subList.Len = %d, want 3 (currentView=%q searchText=%q filtering=%v)",
-				n, view, text, h.gui.subList.IsFiltering())
-		}
-	}
+	h.waitFor("filter cleared by cancel", func() bool { return h.gui.subList.Len() == 3 })
 	assertPanelActive(t, h, "subscriptions")
 
 	// Enter confirms: filter persists after the search view closes
@@ -495,6 +477,53 @@ func TestHeadlessListSearch(t *testing.T) {
 	if sub := h.selectedSub(); sub == nil || sub.Name != "Mid Sub" {
 		t.Fatalf("navigation after search broken: selection = %v, want Mid Sub", sub)
 	}
+}
+
+// TestHeadlessSearchCancelDropsQueuedFilterUpdate is a regression test for a
+// race where a filter update queued by a keystroke (the search input handlers
+// used to defer the apply with UpdateAsync) ran after Escape had cancelled the
+// search, leaving the list filtered with no search UI to explain or clear it.
+//
+// A keystroke and the cancel are processed in the same turn of the event loop
+// here, which is exactly the ordering a fast typist or a laggy terminal can
+// produce: deferred work must not outlive the cancel.
+func TestHeadlessSearchCancelDropsQueuedFilterUpdate(t *testing.T) {
+	h := newHeadlessGui(t, newFakeClient(3, 4, 5))
+
+	h.typeText("/")
+	h.waitFor("search view to appear", func() bool {
+		_, err := h.g.View("search")
+		return err == nil
+	})
+
+	h.onView(func() {
+		v := h.g.CurrentView()
+		h.gui.searchBar.HandleRune('z')
+		h.gui.searchBar.HandleRune('u')
+		if err := h.gui.onSearchEscapeUnified(h.g, v); err != nil {
+			t.Errorf("Escape handler failed: %v", err)
+			return
+		}
+		if n := h.gui.subList.Len(); n != 3 {
+			t.Errorf("inside cancel turn: subList.Len = %d, want 3", n)
+		}
+	})
+
+	// Let the loop run anything queued before the cancel, then assert the
+	// filter did not come back.
+	h.syncEvents()
+	if n := h.gui.subList.Len(); n != 3 {
+		t.Fatalf("queued filter update outlived cancel: subList.Len = %d, want 3 (filterText=%q)",
+			n, h.gui.subList.GetFilterText())
+	}
+	if h.gui.subList.IsFiltering() {
+		t.Fatalf("subList still filtering after cancel: %q", h.gui.subList.GetFilterText())
+	}
+	h.onView(func() {
+		if _, err := h.g.View("search"); err == nil {
+			t.Error("search view still present after cancel")
+		}
+	})
 }
 
 func TestHeadlessMainPanelSearch(t *testing.T) {
