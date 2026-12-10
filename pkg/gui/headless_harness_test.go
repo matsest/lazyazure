@@ -10,6 +10,8 @@ package gui
 // with precise assertions instead of tmux screen-diff heuristics.
 //
 // Synchronization rules:
+//   - Injected input: pressKey/typeText/click return only once the input AND
+//     the user events it queued (Update/UpdateAsync) have been processed.
 //   - Async results: poll state with waitFor (never fixed sleeps).
 //   - View reads/writes: inside onView (gocui.Update), which doubles as a
 //     deadlock detector: a hung main loop fails the test after 3s.
@@ -298,10 +300,20 @@ func (h *headlessGui) onView(f func()) {
 	}
 }
 
-// syncEvents injects a sentinel key through the same event poller FIFO as
-// all injected input and waits for its handler to run on the main loop.
-// This proves every previously injected event was fully processed - unlike
-// gocui.Update barriers, which can overtake events still in the poller.
+// syncEvents waits until all previously injected input has been processed AND
+// the state changes those handlers queued have been applied. Two barriers are
+// required:
+//
+//  1. A sentinel key through the same event poller FIFO as all injected input.
+//     Its handler running proves every earlier key/mouse event was handled.
+//  2. An Update round-trip afterwards. Handlers may defer work with
+//     UpdateAsync, whose callbacks travel on a separate channel, and gocui's
+//     processRemainingEvents drains the key and user-event channels in a
+//     random select order. A user event queued by an earlier handler can
+//     therefore still be pending when the sentinel key runs. By the time the
+//     sentinel handler runs, every such UpdateAsync send has completed (the
+//     sends are synchronous on the main loop), so those user events are ahead
+//     of this Update in the same FIFO: waiting for it proves they ran.
 func (h *headlessGui) syncEvents() {
 	h.t.Helper()
 	start := h.syncCount.Load()
@@ -312,6 +324,25 @@ func (h *headlessGui) syncEvents() {
 			h.t.Fatal("event sync timed out - main loop not processing events (possible deadlock)")
 		}
 		time.Sleep(200 * time.Microsecond)
+	}
+	h.drainUserEvents()
+}
+
+// drainUserEvents blocks until every user event (Update/UpdateAsync) queued
+// before this call has run. Only safe once the input poller is synchronized
+// (see syncEvents): an Update barrier alone can overtake keys still queued in
+// the poller.
+func (h *headlessGui) drainUserEvents() {
+	h.t.Helper()
+	done := make(chan struct{})
+	h.g.Update(func(*gocui.Gui) error {
+		close(done)
+		return nil
+	})
+	select {
+	case <-done:
+	case <-time.After(headlessTimeout):
+		h.t.Fatal("user-event queue did not drain in time - possible deadlock or hung main loop")
 	}
 }
 

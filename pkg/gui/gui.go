@@ -1194,7 +1194,15 @@ func (gui *Gui) endSearch() error {
 	return nil
 }
 
-// onSearchChanged is called when search text changes
+// onSearchChanged is called when search text changes.
+//
+// This runs on the gocui main loop: it is invoked from the search input
+// keybindings via SearchBar, so it can mutate the UI directly like any other
+// handler. Apply the filter immediately instead of deferring it with
+// UpdateAsync. Deferring reorders the filter update against the Escape/Enter
+// handlers (which are synchronous): a keystroke's queued filter apply could
+// run after Escape had already cleared the filter and closed the search bar,
+// leaving the panel filtered with no search UI to explain or clear it.
 func (gui *Gui) onSearchChanged() {
 	if gui.searchBar == nil {
 		return
@@ -1208,34 +1216,24 @@ func (gui *Gui) onSearchChanged() {
 
 	utils.Log("onSearchChanged: Search active, length=%d, panel=%s", len(searchText), activePanel)
 
-	utils.Log("onSearchChanged: Active panel is %s, calling UpdateAsync...", activePanel)
-
 	// Apply filter to the active panel's list
-	// Use UpdateAsync to avoid blocking the keybinding handler
-	gui.g.UpdateAsync(func(g *gocui.Gui) error {
-		utils.Log("onSearchChanged: UpdateAsync callback executing")
-		switch activePanel {
-		case "subscriptions":
-			gui.subList.SetFilter(searchText)
-			gui.refreshSubscriptionsPanel()
-			gui.updateSubscriptionSelectionFromFiltered()
-		case "resourcegroups":
-			gui.rgList.SetFilter(searchText)
-			gui.refreshResourceGroupsPanel()
-			gui.updateRGSelectionFromFiltered()
-		case "resources":
-			gui.resList.SetFilter(searchText)
-			gui.refreshResourcesPanel()
-			gui.updateResSelectionFromFiltered()
-		}
+	switch activePanel {
+	case "subscriptions":
+		gui.subList.SetFilter(searchText)
+		gui.refreshSubscriptionsPanel()
+		gui.updateSubscriptionSelectionFromFiltered()
+	case "resourcegroups":
+		gui.rgList.SetFilter(searchText)
+		gui.refreshResourceGroupsPanel()
+		gui.updateRGSelectionFromFiltered()
+	case "resources":
+		gui.resList.SetFilter(searchText)
+		gui.refreshResourcesPanel()
+		gui.updateResSelectionFromFiltered()
+	}
 
-		gui.refreshMainPanel()
-		gui.updateStatus()
-		utils.Log("onSearchChanged: UpdateAsync callback completed")
-		return nil
-	})
-
-	utils.Log("onSearchChanged: UpdateAsync queued")
+	gui.refreshMainPanel()
+	gui.updateStatus()
 }
 
 // onSearchCancel is called when search is cancelled

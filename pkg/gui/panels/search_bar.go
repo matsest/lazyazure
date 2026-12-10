@@ -118,10 +118,13 @@ func (sb *SearchBar) GetText() string {
 // SetText sets the search text programmatically
 func (sb *SearchBar) SetText(text string) {
 	sb.mu.Lock()
-	defer sb.mu.Unlock()
-
 	sb.searchText = text
 	sb.updateView()
+	sb.mu.Unlock()
+
+	// Call callback outside of lock to avoid deadlock: the onSearch handler
+	// runs synchronously on the main loop and may re-enter the SearchBar
+	// (e.g. GetText), which would deadlock against a held write lock.
 	sb.onSearch(text)
 }
 
