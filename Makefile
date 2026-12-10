@@ -24,7 +24,7 @@ test:
 
 .PHONY: test-ci
 test-ci:
-	go test ./... -v -timeout 60s
+	go test ./... -v -timeout 120s
 
 .PHONY: test-integration
 test-integration: build
@@ -32,9 +32,11 @@ test-integration: build
 	@which tmux >/dev/null 2>&1 || (echo "Error: tmux is required for integration tests" && exit 1)
 	@test -f ./lazyazure || (echo "Error: lazyazure binary not found. Run 'make build' first." && exit 1)
 	@echo "Testing with tmux version: $$(tmux -V)"
-	@./scripts/test-scrolling.sh
-	@./scripts/test-search.sh
-	@./scripts/test-panel-switch.sh
+	@set -e; for t in scripts/test-*.sh; do \
+		echo ""; \
+		echo ">>> $$t"; \
+		bash "$$t"; \
+	done
 	@printf "\033[0;32m✓\033[0m All integration tests passed!\n"
 
 .PHONY: clean

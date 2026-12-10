@@ -2,11 +2,19 @@ package demo
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 )
+
+// TestMain disables simulated API latency so demo client tests run fast.
+// The delay itself is a demo-mode UX feature, not behavior under test.
+func TestMain(m *testing.M) {
+	SetSimulatedDelay(false)
+	os.Exit(m.Run())
+}
 
 func TestNewDemoData(t *testing.T) {
 	data := NewDemoData()

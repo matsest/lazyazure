@@ -3,6 +3,7 @@ package azure
 import (
 	"context"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -10,6 +11,9 @@ import (
 )
 
 func TestNewResourceGroupsClient(t *testing.T) {
+	if os.Getenv("LAZYAZURE_TEST_LIVE") != "1" {
+		t.Skip("set LAZYAZURE_TEST_LIVE=1 to run live Azure tests")
+	}
 	client, err := NewClient()
 	if err != nil {
 		t.Skipf("Could not create client: %v", err)
@@ -38,6 +42,9 @@ func TestNewResourceGroupsClient(t *testing.T) {
 }
 
 func TestListResourceGroupsTimeout(t *testing.T) {
+	if os.Getenv("LAZYAZURE_TEST_LIVE") != "1" {
+		t.Skip("set LAZYAZURE_TEST_LIVE=1 to run live Azure tests")
+	}
 	client, err := NewClient()
 	if err != nil {
 		t.Skipf("Could not create client: %v", err)

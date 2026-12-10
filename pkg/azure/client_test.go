@@ -2,6 +2,7 @@ package azure
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -9,6 +10,9 @@ import (
 )
 
 func TestNewClient(t *testing.T) {
+	if os.Getenv("LAZYAZURE_TEST_LIVE") != "1" {
+		t.Skip("set LAZYAZURE_TEST_LIVE=1 to run live Azure tests")
+	}
 	// This test will fail if not authenticated, but it tests the constructor
 	client, err := NewClient()
 	if err != nil {
@@ -25,6 +29,9 @@ func TestNewClient(t *testing.T) {
 }
 
 func TestVerifyAuthentication(t *testing.T) {
+	if os.Getenv("LAZYAZURE_TEST_LIVE") != "1" {
+		t.Skip("set LAZYAZURE_TEST_LIVE=1 to run live Azure tests")
+	}
 	client, err := NewClient()
 	if err != nil {
 		t.Skipf("Could not create client: %v", err)
@@ -42,6 +49,9 @@ func TestVerifyAuthentication(t *testing.T) {
 }
 
 func TestVerifyAuthenticationTimeout(t *testing.T) {
+	if os.Getenv("LAZYAZURE_TEST_LIVE") != "1" {
+		t.Skip("set LAZYAZURE_TEST_LIVE=1 to run live Azure tests")
+	}
 	client, err := NewClient()
 	if err != nil {
 		t.Skipf("Could not create client: %v", err)
@@ -65,6 +75,9 @@ func TestVerifyAuthenticationTimeout(t *testing.T) {
 }
 
 func TestGetUserInfo(t *testing.T) {
+	if os.Getenv("LAZYAZURE_TEST_LIVE") != "1" {
+		t.Skip("set LAZYAZURE_TEST_LIVE=1 to run live Azure tests")
+	}
 	client, err := NewClient()
 	if err != nil {
 		t.Skipf("Could not create client: %v", err)

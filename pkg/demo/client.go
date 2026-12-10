@@ -3,6 +3,7 @@ package demo
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -10,6 +11,21 @@ import (
 	"github.com/matsest/lazyazure/pkg/domain"
 	"github.com/matsest/lazyazure/pkg/gui"
 )
+
+// simulatedDelayEnabled controls whether demo clients sleep to mimic API
+// latency. Enabled by default for a realistic demo experience; tests disable
+// it via SetSimulatedDelay to keep the suite fast.
+var simulatedDelayEnabled atomic.Bool
+
+func init() {
+	simulatedDelayEnabled.Store(true)
+}
+
+// SetSimulatedDelay enables or disables the artificial API latency in demo
+// clients. Intended for tests that need deterministic, fast responses.
+func SetSimulatedDelay(enabled bool) {
+	simulatedDelayEnabled.Store(enabled)
+}
 
 // Client implements the same interface as azure.Client but returns demo data
 type Client struct {
@@ -245,8 +261,12 @@ func (c *DemoResourcesClient) GetResource(ctx context.Context, resourceID string
 }
 
 // simulateDelay sleeps for a random duration between min and max milliseconds
-// to simulate realistic API response times
+// to simulate realistic API response times. No-op when disabled via
+// SetSimulatedDelay (used by tests).
 func simulateDelay(minMs, maxMs int) {
+	if !simulatedDelayEnabled.Load() {
+		return
+	}
 	duration := time.Duration(minMs+(maxMs-minMs)/2) * time.Millisecond
 	time.Sleep(duration)
 }
