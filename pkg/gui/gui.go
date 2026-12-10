@@ -243,6 +243,13 @@ func (gui *Gui) Run() error {
 		utils.Log("Gui.Run: ERROR creating gocui: %v", err)
 		return err
 	}
+	return gui.runWithGui(g)
+}
+
+// runWithGui wires up an existing gocui instance and runs the main loop.
+// Run() creates a real-terminal gocui; headless tests pass a simulation-screen
+// gocui (gocui.NewGuiOpts{Headless: true}) so the exact same wiring is tested.
+func (gui *Gui) runWithGui(g *gocui.Gui) error {
 	defer g.Close()
 
 	gui.g = g
@@ -1673,14 +1680,15 @@ func (gui *Gui) pageDownSub(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
+	innerHeight := height - 2 // exclude frame borders
 	ox, oy := v.Origin()
-	maxOy := subCount - height
+	maxOy := subCount - innerHeight
 	if maxOy < 0 {
 		maxOy = 0
 	}
 
 	// Scroll down by page, keeping cursor position
-	newOy := oy + height - 1
+	newOy := oy + innerHeight - 1
 	if newOy > maxOy {
 		newOy = maxOy
 	}
@@ -1697,11 +1705,12 @@ func (gui *Gui) pageUpSub(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
+	innerHeight := height - 2 // exclude frame borders
 	ox, oy := v.Origin()
 
 	// Scroll up by page, keeping cursor position
-	if oy > height-1 {
-		v.SetOrigin(ox, oy-(height-1))
+	if oy > innerHeight-1 {
+		v.SetOrigin(ox, oy-(innerHeight-1))
 	} else if oy > 0 {
 		v.SetOrigin(ox, 0)
 	}
@@ -1718,14 +1727,15 @@ func (gui *Gui) pageDownRG(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
+	innerHeight := height - 2 // exclude frame borders
 	ox, oy := v.Origin()
-	maxOy := rgCount - height
+	maxOy := rgCount - innerHeight
 	if maxOy < 0 {
 		maxOy = 0
 	}
 
 	// Scroll down by page, keeping cursor position
-	newOy := oy + height - 1
+	newOy := oy + innerHeight - 1
 	if newOy > maxOy {
 		newOy = maxOy
 	}
@@ -1742,11 +1752,12 @@ func (gui *Gui) pageUpRG(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
+	innerHeight := height - 2 // exclude frame borders
 	ox, oy := v.Origin()
 
 	// Scroll up by page, keeping cursor position
-	if oy > height-1 {
-		v.SetOrigin(ox, oy-(height-1))
+	if oy > innerHeight-1 {
+		v.SetOrigin(ox, oy-(innerHeight-1))
 	} else if oy > 0 {
 		v.SetOrigin(ox, 0)
 	}
@@ -1763,14 +1774,15 @@ func (gui *Gui) pageDownRes(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
+	innerHeight := height - 2 // exclude frame borders
 	ox, oy := v.Origin()
-	maxOy := resCount - height
+	maxOy := resCount - innerHeight
 	if maxOy < 0 {
 		maxOy = 0
 	}
 
 	// Scroll down by page, keeping cursor position
-	newOy := oy + height - 1
+	newOy := oy + innerHeight - 1
 	if newOy > maxOy {
 		newOy = maxOy
 	}
@@ -1787,11 +1799,12 @@ func (gui *Gui) pageUpRes(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
+	innerHeight := height - 2 // exclude frame borders
 	ox, oy := v.Origin()
 
 	// Scroll up by page, keeping cursor position
-	if oy > height-1 {
-		v.SetOrigin(ox, oy-(height-1))
+	if oy > innerHeight-1 {
+		v.SetOrigin(ox, oy-(innerHeight-1))
 	} else if oy > 0 {
 		v.SetOrigin(ox, 0)
 	}
@@ -2299,6 +2312,21 @@ func (gui *Gui) refresh(g *gocui.Gui, v *gocui.View) error {
 			rgClient := gui.rgClient
 			gui.mu.RUnlock()
 
+			// Create client if not available (e.g., RGs came from the preload
+			// cache, which leaves rgClient nil). Without this, 'r' would
+			// silently do nothing after a cache hit.
+			if rgClient == nil && savedSubID != "" {
+				var err error
+				rgClient, err = gui.clientFactory.NewResourceGroupsClient(savedSubID)
+				if err != nil {
+					utils.Log("refresh: Error creating RG client: %v", err)
+				} else {
+					gui.mu.Lock()
+					gui.rgClient = rgClient
+					gui.mu.Unlock()
+				}
+			}
+
 			if rgClient != nil && savedSubID != "" {
 				rgs, err := rgClient.ListResourceGroups(ctx)
 				if err != nil {
@@ -2334,10 +2362,29 @@ func (gui *Gui) refresh(g *gocui.Gui, v *gocui.View) error {
 		if refreshRes {
 			gui.mu.RLock()
 			resClient := gui.resClient
+			rgName := ""
+			if gui.selectedRG != nil {
+				rgName = gui.selectedRG.Name
+			}
 			gui.mu.RUnlock()
 
-			if resClient != nil && savedRGID != "" {
-				resources, err := resClient.ListResourcesByResourceGroup(ctx, gui.selectedRG.Name)
+			// Create client if not available (e.g., resources came from the
+			// preload cache, which leaves resClient nil). Without this, 'r'
+			// would silently do nothing after a cache hit.
+			if resClient == nil && savedSubID != "" {
+				var err error
+				resClient, err = gui.clientFactory.NewResourcesClient(savedSubID)
+				if err != nil {
+					utils.Log("refresh: Error creating resources client: %v", err)
+				} else {
+					gui.mu.Lock()
+					gui.resClient = resClient
+					gui.mu.Unlock()
+				}
+			}
+
+			if resClient != nil && savedRGID != "" && rgName != "" {
+				resources, err := resClient.ListResourcesByResourceGroup(ctx, rgName)
 				if err != nil {
 					utils.Log("refresh: Error loading resources: %v", err)
 				} else {
@@ -2373,14 +2420,15 @@ func (gui *Gui) refresh(g *gocui.Gui, v *gocui.View) error {
 		// Helper function to set cursor and adjust origin to keep cursor visible
 		setCursorWithOrigin := func(v *gocui.View, targetIndex int) {
 			_, height := v.Size()
+			innerHeight := height - 2 // exclude frame borders
 			// Calculate appropriate origin to keep cursor visible
 			// If target is within view height, origin stays at 0
 			// Otherwise, scroll so target is at bottom of view
 			var originY int
-			if targetIndex < height {
+			if targetIndex < innerHeight {
 				originY = 0
 			} else {
-				originY = targetIndex - height + 1
+				originY = targetIndex - innerHeight + 1
 			}
 			v.SetOrigin(0, originY)
 			v.SetCursor(0, targetIndex-originY)
@@ -3564,35 +3612,44 @@ type GitHubRelease struct {
 
 // showVersionInfo displays version information and checks for updates
 func (gui *Gui) showVersionInfo(g *gocui.Gui, v *gocui.View) error {
+	// Copy/modify state under lock, then release BEFORE any gocui calls:
+	// UpdateAsync can block when the event queue is full, and holding gui.mu
+	// across it risks deadlock with the main loop (see AGENTS.md §1/§2).
 	gui.mu.Lock()
-	defer gui.mu.Unlock()
-
 	// Cancel any existing timer
 	if gui.versionTimer != nil {
 		gui.versionTimer.Stop()
 	}
-
 	gui.showingVersion = true
 
 	// Check if we already have the latest version cached
-	if gui.latestVersion == "" && !gui.versionCheckPending {
+	needVersionCheck := gui.latestVersion == "" && !gui.versionCheckPending
+	if needVersionCheck {
 		gui.versionCheckPending = true
+	}
+	gui.mu.Unlock()
+
+	if needVersionCheck {
 		go gui.checkLatestVersion()
 	}
 
-	// Update status immediately
+	// Update status immediately (no lock held)
 	gui.g.UpdateAsync(func(g *gocui.Gui) error {
 		gui.updateStatus()
 		return nil
 	})
 
-	// Start auto-revert timer (5 seconds)
-	gui.versionTimer = time.AfterFunc(VersionDisplayDuration, func() {
+	// Start auto-revert timer (5 seconds). The callback acquires gui.mu, so
+	// assign the timer without holding the lock.
+	timer := time.AfterFunc(VersionDisplayDuration, func() {
 		gui.g.UpdateAsync(func(g *gocui.Gui) error {
 			gui.clearVersionDisplay()
 			return nil
 		})
 	})
+	gui.mu.Lock()
+	gui.versionTimer = timer
+	gui.mu.Unlock()
 
 	return nil
 }
