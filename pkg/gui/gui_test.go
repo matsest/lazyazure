@@ -328,3 +328,12 @@ func TestResourceSorting(t *testing.T) {
 		})
 	}
 }
+
+func TestInnerPanelHeight(t *testing.T) {
+	tests := map[int]int{0: 1, 1: 1, 2: 1, 3: 1, 4: 2, 5: 3, 40: 38}
+	for height, want := range tests {
+		if got := innerPanelHeight(height); got != want {
+			t.Errorf("innerPanelHeight(%d) = %d, want %d", height, got, want)
+		}
+	}
+}

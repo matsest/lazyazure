@@ -51,7 +51,7 @@ cover:
 
 .PHONY: deadcode
 deadcode:
-	@go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./...
+	@go tool deadcode -test ./...
 
 .PHONY: cover-html
 cover-html: cover
