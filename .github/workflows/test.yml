@@ -89,7 +89,7 @@ jobs:
         # Findings go to stdout; module-download progress goes to stderr, so
         # keep the streams apart or a cold cache shows up as "findings".
         status=0
-        go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./... \
+        go tool deadcode -test ./... \
           > deadcode.txt 2> deadcode-stderr.txt || status=$?
         if [ "$status" -ne 0 ]; then
           echo "::warning::deadcode exited $status"

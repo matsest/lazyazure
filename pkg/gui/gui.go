@@ -113,6 +113,16 @@ func sortResources(resources []*domain.Resource) {
 	}
 }
 
+// innerPanelHeight returns the usable rows inside a framed view of the given
+// outer height. Guarded at 1: on very small terminals the panel body can be
+// zero or negative, which would otherwise yield a negative cursor position.
+func innerPanelHeight(height int) int {
+	if height-2 < 1 {
+		return 1
+	}
+	return height - 2
+}
+
 // getLoadingText returns the current loading message if any panel is loading
 func (gui *Gui) getLoadingText() string {
 	gui.mu.RLock()
@@ -1660,7 +1670,7 @@ func (gui *Gui) pageDownSub(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
-	innerHeight := height - 2 // exclude frame borders
+	innerHeight := innerPanelHeight(height)
 	ox, oy := v.Origin()
 	maxOy := subCount - innerHeight
 	if maxOy < 0 {
@@ -1685,7 +1695,7 @@ func (gui *Gui) pageUpSub(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
-	innerHeight := height - 2 // exclude frame borders
+	innerHeight := innerPanelHeight(height)
 	ox, oy := v.Origin()
 
 	// Scroll up by page, keeping cursor position
@@ -1707,7 +1717,7 @@ func (gui *Gui) pageDownRG(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
-	innerHeight := height - 2 // exclude frame borders
+	innerHeight := innerPanelHeight(height)
 	ox, oy := v.Origin()
 	maxOy := rgCount - innerHeight
 	if maxOy < 0 {
@@ -1732,7 +1742,7 @@ func (gui *Gui) pageUpRG(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
-	innerHeight := height - 2 // exclude frame borders
+	innerHeight := innerPanelHeight(height)
 	ox, oy := v.Origin()
 
 	// Scroll up by page, keeping cursor position
@@ -1754,7 +1764,7 @@ func (gui *Gui) pageDownRes(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
-	innerHeight := height - 2 // exclude frame borders
+	innerHeight := innerPanelHeight(height)
 	ox, oy := v.Origin()
 	maxOy := resCount - innerHeight
 	if maxOy < 0 {
@@ -1779,7 +1789,7 @@ func (gui *Gui) pageUpRes(g *gocui.Gui, v *gocui.View) error {
 	}
 
 	_, height := v.Size()
-	innerHeight := height - 2 // exclude frame borders
+	innerHeight := innerPanelHeight(height)
 	ox, oy := v.Origin()
 
 	// Scroll up by page, keeping cursor position
@@ -2400,7 +2410,7 @@ func (gui *Gui) refresh(g *gocui.Gui, v *gocui.View) error {
 		// Helper function to set cursor and adjust origin to keep cursor visible
 		setCursorWithOrigin := func(v *gocui.View, targetIndex int) {
 			_, height := v.Size()
-			innerHeight := height - 2 // exclude frame borders
+			innerHeight := innerPanelHeight(height)
 			// Calculate appropriate origin to keep cursor visible
 			// If target is within view height, origin stays at 0
 			// Otherwise, scroll so target is at bottom of view

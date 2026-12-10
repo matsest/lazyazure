@@ -172,7 +172,8 @@ network calls) are skipped unless `LAZYAZURE_TEST_LIVE=1` is set. Keep it that
 way — new Azure-facing tests should either inject a fake transport
 (`pkg/azure/sdk_hermetic_test.go`) or be gated.
 
-Dead code is reported too: `make deadcode` runs `deadcode -test`, which lists
+Dead code is reported too: `make deadcode` runs `go tool deadcode -test`
+(pinned by the `tool` directive in `go.mod`), which lists
 functions unreachable from both the binary and the tests, and CI adds the
 findings to the job summary (non-blocking). It is empty today; keep it that
 way. Note that plain `go build`/`go vet` cannot detect unused package-level
