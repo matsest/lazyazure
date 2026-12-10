@@ -486,67 +486,129 @@ cd vendor_gocui && patch -p1 < ../scripts/gocui-patches.patch
 
 When implementing features or fixes:
 - **New or changed domain models?** Add JSON serialization tests in `pkg/domain/`
-- **New or changed Azure client methods?** Add client tests in `pkg/azure/`
-- **New or changed GUI features?** You MUST use automated TUI testing with tmux - see section 6.1 below
+- **New or changed Azure client methods?** Add tests in `pkg/azure/`. Prefer
+  hermetic tests that inject a fake transport; gate anything that needs real
+  credentials/network behind `LAZYAZURE_TEST_LIVE=1` (see 6.2)
+- **New or changed GUI features?** Add a headless GUI test in `pkg/gui`
+  (see 6.1). This is the primary GUI test mechanism and the default expectation
+- **New or changed list/panel rendering in a real terminal?** Add or extend a
+  tmux script in `scripts/test-*.sh` (see 6.1)
 - **Bug fixes?** Add a test that would have caught the bug
 
 Run tests frequently:
 ```bash
-make test
+make test              # go test ./... (hermetic, ~3s)
+make test-race         # race detector
+make test-integration  # tmux end-to-end suite (builds first)
 ```
 
 Key test files:
+- `pkg/gui/gui_headless_test.go` - Headless GUI behavior tests (primary GUI coverage)
+- `pkg/gui/headless_harness_test.go` - Headless harness (fake client, event injection)
+- `pkg/gui/cache_test.go` - Preload cache (TTL, eviction, invalidation)
+- `pkg/gui/panels/*_test.go` - Search bar, filtered list, main panel search
+- `pkg/azure/sdk_hermetic_test.go` - SDK request/response handling with a fake transport
+- `pkg/azure/client_test.go` - Client/auth logic (live tests gated)
+- `pkg/utils/logger_privacy_test.go` - AST-based privacy check for `Log()` calls
 - `pkg/tasks/tasks_test.go` - Task manager tests
-- `pkg/azure/client_test.go` - Azure client tests
-- `pkg/gui/gui_test.go` - GUI tests
 - `pkg/domain/domain_test.go` - Domain model tests (JSON tags, helpers)
 
-### 6.1 Automated TUI Testing with tmux (REQUIRED for GUI changes)
+### 6.1 GUI Testing: headless first, tmux for end-to-end
 
-**For any GUI changes (navigation, scrolling, panels, keybindings), you MUST use automated TUI testing with tmux.**
+**For any GUI change, add a headless in-process test in `pkg/gui` first.** Use
+tmux scripts only to verify real-terminal rendering. See
+[docs/TUI_TESTING.md](docs/TUI_TESTING.md) for the full reference.
 
-Do NOT attempt to test TUI applications by running them directly - they require a TTY which is not available in this environment. Instead, use tmux as documented in [docs/TUI_TESTING.md](docs/TUI_TESTING.md).
+#### Headless GUI tests (primary)
 
-**Required for GUI changes:**
-1. Create or update a test script in `scripts/test-*.sh`
-2. Use `tmux` to programmatically control the application
-3. Send keystrokes and capture pane content to verify behavior
-4. Run the test to verify the fix works
+`pkg/gui/gui_headless_test.go` runs the **real** `Gui` on gocui's simulation
+screen (`Gui.Run()` delegates to `gui.runWithGui(g)`, which tests call with
+`gocui.NewGuiOpts{Headless: true, PlayRecording: true}`). No terminal, no
+sleeps, millisecond runtime, and precise assertions.
 
-**Example workflow for GUI bug fixes:**
-```bash
-# 1. Create or update a test script in scripts/test-*.sh
-# 2. Make the script executable
-chmod +x scripts/test-<feature>.sh
-
-# 3. Run the test
-./scripts/test-<feature>.sh
+```go
+h := newHeadlessGui(t, newFakeClient(3, 4, 5))
+h.pressKey(tcell.KeyDown)            // injected AND fully processed
+h.typeText("mid")                    // search input
+h.click(x, y)                        // mouse
+h.waitFor("RGs loaded", func() bool { return h.gui.rgList.Len() > 0 })
+h.waitIdle()
+assertPanelActive(t, h, "main")      // activePanel + current view + frame colors
 ```
 
-**Available test scripts:**
-- `scripts/test-scrolling.sh` - Tests scrolling functionality in list panels
-- `scripts/test-search.sh` - Tests search/filter functionality
-- `scripts/test-panel-switch.sh` - Tests Tab/Shift+Tab panel navigation
+Rules:
+- **No fixed sleeps** - use `waitFor`/`waitIdle` and the input helpers. A hung
+  loop must fail on timeout, never pass silently.
+- **No `t.Parallel()`** - gocui has a package-global `Screen`.
+- Read `Gui` state under `gui.mu`; touch views through `h.onView`.
+- Assert concrete outcomes (selection, cursor index, window contents, frame
+  color), never "something changed".
+- Input is synchronized by a sentinel key event through the same poller FIFO
+  as real input. Do not replace it with `gocui.Update` barriers (different
+  channel, can overtake queued events). Quit keys end the loop: use
+  `sendQuit`/`expectQuit`, not `pressKey`.
 
-**Capabilities:**
-- **Text-based testing**: Capture pane content for assertions (works in any environment including CI/CD)
-- **Screenshot testing**: Visual verification using `grim` (Wayland) or `import` (X11) - requires display
-- **Subagent delegation**: Automated testing via tmux scripting
+When a headless test fails, first decide whether the app or the test encodes
+the wrong behavior. This harness has already found real bugs (PgDn not
+reaching the last rows, refresh no-op after a cache hit, cursor restored
+outside the viewport, a version-display deadlock).
 
-**Prerequisites:**
-- Required: `tmux`
-- For screenshots: `grim` (Wayland), `import` (ImageMagick, X11), or `scrot`
-- Note: Screenshot tools require visible terminal window and active display server
+#### tmux end-to-end scripts (smoke layer)
+
+The compiled binary in a real terminal, at
+`scripts/test-*.sh`, sharing `scripts/tui-test-lib.sh`. Run them with
+`make test-integration` (auto-discovers every script) or individually.
+
+```bash
+source "$(dirname "$0")/tui-test-lib.sh"
+start_app 2                        # demo mode + isolated HOME/tmp work dir
+wait_for "subscriptions" 10        # poll; timeout = liveness failure
+send Down
+wait_for_selected subscriptions "Prod-East"
+assert_panel_names subscriptions "Prod-East" "Prod-West" "Staging"
+check_debug_log                    # per-run log; fails on panic/deadlock only
+finish
+```
+
+Rules:
+- Poll with `wait_for*` helpers; fixed sleeps only for pacing rapid keystrokes.
+- Use exact expected values from the deterministic demo data; never treat a
+  failed feature as a warning.
+- Never write to fixed `/tmp` paths or the shared `~/.lazyazure/debug.log` -
+  the lib provides a per-run `TEST_TMPDIR` and private `HOME`.
+
+Available scripts:
+- `test-scrolling.sh` - List scrolling, page keys, clamps
+- `test-search.sh` - `/` search: filter, backspace, cancel, confirm
+- `test-panel-switch.sh` - Tab/Shift+Tab cycling, frame color
+- `test-refresh.sh` - `r` preserves selection; refresh is panel-scoped
+- `test-quit.sh` - Ctrl+C everywhere, `q` from list panels
 
 **Demo mode for testing:**
-Always use `LAZYAZURE_DEMO=1` (small dataset) or `LAZYAZURE_DEMO=2` (large dataset) for testing to avoid Azure credential requirements:
+Use `LAZYAZURE_DEMO=1` (2 subs, 4 RGs each, 2-4 resources) or
+`LAZYAZURE_DEMO=2` (15 subs, 20 RGs each, 15 resources) to avoid Azure
+credentials:
 ```bash
-# Small dataset: 2 subs, 4 RGs each, 2-4 resources
 LAZYAZURE_DEMO=1 ./lazyazure
-
-# Large dataset: 15 subs, 20 RGs each, 15 resources (4,500 total) - good for testing scrolling
-LAZYAZURE_DEMO=2 ./lazyazure
+LAZYAZURE_DEMO=2 ./lazyazure   # large lists: good for scrolling tests
 ```
+`pkg/demo` supports `demo.SetSimulatedDelay(false)` to disable artificial
+latency in tests.
+
+### 6.2 Hermetic tests
+
+The default `make test` must not touch the network or require credentials:
+- Tests that construct a real Azure client (credential probing) or call Azure
+  are skipped unless `LAZYAZURE_TEST_LIVE=1`:
+  ```bash
+  LAZYAZURE_TEST_LIVE=1 go test ./pkg/azure/   # opt-in live tests
+  ```
+- For SDK-facing logic, inject a fake transport instead (see
+  `pkg/azure/sdk_hermetic_test.go`): list parsing, pagination, HTTP errors,
+  malformed JSON, context cancellation, API-version cache/fallback.
+- Privacy: `pkg/utils/logger_privacy_test.go` (`TestLogCallPrivacy`) walks the
+  AST of every `Log()` call and fails on sensitive arguments (IDs, UPNs,
+  tokens). It runs in CI via `make test-ci`; there is no grep-based check.
 
 ### 7. Common Issues and Fixes
 
@@ -665,11 +727,12 @@ These functions can be tested without running the full TUI application. See `mai
 main.go                      # Application entry point (refactored for testability)
 main_test.go                 # CLI tests (argument parsing, version checking)
 docs/
-└── TUI_TESTING.md           # TUI testing documentation with tmux
+└── TUI_TESTING.md           # TUI testing guide (headless first, tmux smoke layer)
 pkg/
 ├── azure/          # Azure SDK clients
 │   ├── client.go            # Azure SDK wrapper with DefaultAzureCredential
-│   ├── client_test.go       # Azure client tests
+│   ├── client_test.go       # Client/auth tests (live ones gated behind LAZYAZURE_TEST_LIVE)
+│   ├── sdk_hermetic_test.go # SDK request/response tests with a fake transport
 │   ├── factory.go           # Client factory for dependency injection
 │   ├── subscriptions.go     # Subscription operations
 │   ├── subscriptions_test.go # Subscription client tests
@@ -696,7 +759,10 @@ pkg/
 │   └── display_names_test.go # Display name tests
 ├── gui/            # TUI implementation
 │   ├── gui.go               # Main GUI controller with all TUI logic
-│   ├── gui_test.go          # GUI tests
+│   ├── runWithGui()         # Wires an existing gocui (Run() + headless tests)
+│   ├── gui_test.go          # Unit tests (sorting, version helpers, async)
+│   ├── headless_harness_test.go # Headless harness: fake client, key/mouse injection
+│   ├── gui_headless_test.go # Headless GUI behavior tests (primary GUI coverage)
 │   ├── interfaces.go        # Client interfaces for abstraction
 │   ├── cache.go             # Background preloading cache with dynamic sizing
 │   ├── cache_test.go        # Cache tests
@@ -712,7 +778,8 @@ pkg/
 │   └── tasks_test.go        # Task manager tests
 └── utils/          # Utilities
     ├── logger.go            # Debug logging (opt-in via LAZYAZURE_DEBUG)
-    ├── logger_test.go       # Logger tests with privacy protection
+    ├── logger_test.go       # Logger behavior tests
+    ├── logger_privacy_test.go # AST check: no sensitive args in Log() calls
     ├── metrics.go           # Performance metrics tracking (cache hits, API timing)
     ├── metrics_test.go      # Metrics tests
     ├── clipboard.go         # Clipboard operations (cross-platform)
@@ -720,10 +787,13 @@ pkg/
     ├── browser_test.go      # Browser utility tests
     ├── portal_urls.go       # Azure Portal URL generation
     └── portal_urls_test.go  # Portal URL tests
-scripts/            # TUI integration test scripts (tmux-based)
-├── test-scrolling.sh      # Scrolling functionality tests
-├── test-search.sh         # Search functionality tests
-└── test-panel-switch.sh   # Panel switching tests (Tab/Shift+Tab)
+scripts/            # TUI integration test scripts (tmux-based end-to-end)
+├── tui-test-lib.sh        # Shared helper lib: isolation, polling, assertions
+├── test-scrolling.sh      # Scrolling, page keys, clamps
+├── test-search.sh         # Search: filter, backspace, cancel, confirm
+├── test-panel-switch.sh   # Panel switching (Tab/Shift+Tab) + frame color
+├── test-refresh.sh        # 'r' preserves selection, refresh scoping
+└── test-quit.sh           # Ctrl+C from every panel, 'q' from list panels
 tools/
 └── update-api-versions/
     └── main.go              # Tool to extract API versions from bicep-types-az
@@ -980,6 +1050,7 @@ Before finishing a session or committing changes:
 - [ ] **Documentation updated**:
   - [ ] AGENTS.md - File organization section, relevant guidelines, and checklist updated
   - [ ] README.md - User-facing documentation updated for any new features that's relevant for users
+  - [ ] docs/TUI_TESTING.md - Updated if the testing approach or scripts changed
   - [ ] New features/patterns documented in appropriate sections
 - [ ] **File organization documented**:
   - [ ] New packages added to AGENTS.md section 9 (File Organization)
