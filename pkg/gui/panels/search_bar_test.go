@@ -2,6 +2,7 @@ package panels
 
 import (
 	"testing"
+	"time"
 
 	"github.com/jesseduffield/gocui"
 )
@@ -292,5 +293,35 @@ func TestSearchBarIsActive(t *testing.T) {
 
 	if !sb.IsActive() {
 		t.Error("Should be active after setting")
+	}
+}
+
+// TestSearchBarCallbacksDoNotHoldLock guards against a deadlock class: the
+// onCancel/onConfirm/onSearch handlers run on the gocui main loop and may
+// re-enter the SearchBar (GetText, IsActive, ...). Go's sync.RWMutex is not
+// reentrant, so invoking a callback while holding the write lock would hang
+// the app. The timeout turns that hang into a failing test.
+func TestSearchBarCallbacksDoNotHoldLock(t *testing.T) {
+	sb := &SearchBar{}
+	sb.onCancel = func() {
+		_ = sb.GetText()
+		_ = sb.IsActive()
+	}
+	sb.onConfirm = func() {
+		_ = sb.GetText()
+		_ = sb.IsActive()
+	}
+
+	done := make(chan struct{})
+	go func() {
+		sb.Cancel()
+		sb.Confirm()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Cancel/Confirm deadlocked: callback invoked while holding the lock")
 	}
 }
