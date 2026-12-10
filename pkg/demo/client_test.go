@@ -561,3 +561,27 @@ func TestLargeDemoDataSubscriptionVariety(t *testing.T) {
 		}
 	}
 }
+
+// TestSimulatedDelayRespectsCancellation verifies that the artificial demo
+// latency is interruptible: a cancelled context must return immediately rather
+// than sleeping out the remaining delay (which would also have returned a
+// successful result, violating cancellation).
+func TestSimulatedDelayRespectsCancellation(t *testing.T) {
+	SetSimulatedDelay(true)
+	t.Cleanup(func() { SetSimulatedDelay(false) })
+
+	c := NewClient()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	start := time.Now()
+	_, err := c.GetUserInfo(ctx)
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Fatal("GetUserInfo returned a nil error for a cancelled context")
+	}
+	if elapsed > 50*time.Millisecond {
+		t.Fatalf("cancelled call took %v; expected an immediate return instead of sleeping the demo delay", elapsed)
+	}
+}
