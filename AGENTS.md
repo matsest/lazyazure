@@ -544,6 +544,9 @@ Rules:
 - Read `Gui` state under `gui.mu`; touch views through `h.onView`.
 - Assert concrete outcomes (selection, cursor index, window contents, frame
   color), never "something changed".
+- Never cause real side effects: stub external launchers before exercising
+  `o` (browser) or `c` (clipboard) with
+  `utils.SetBrowserLauncherForTesting` / `utils.SetClipboardWriterForTesting`.
 - Input is synchronized by a sentinel key event through the same poller FIFO
   as real input. Do not replace it with `gocui.Update` barriers (different
   channel, can overtake queued events). Quit keys end the loop: use
