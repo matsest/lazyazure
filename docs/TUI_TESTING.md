@@ -163,28 +163,31 @@ the affected scripts.
 
 ## CI
 
-`.github/workflows/test.yml` runs, in order: gofmt check, `make test-ci`
-(which includes the privacy guard `TestLogCallPrivacy`), tmux install +
-`make test-integration`, `--version`, and `make test-race`.
+`.github/workflows/test.yml` is the authority on what runs. It gates
+formatting and the hermetic unit suite (including the privacy guard), then runs
+the tmux integration suite and the race detector. Coverage and deadcode are
+reported to the job summary but do not fail the build.
+
+CI only triggers on code, shell, and build-file changes, so a docs-only commit
+produces no check at all — verify doc changes by hand instead of waiting for a
+green run.
 
 Units are hermetic: tests that would talk to real Azure (credential probing,
 network calls) are skipped unless `LAZYAZURE_TEST_LIVE=1` is set. Keep it that
-way — new Azure-facing tests should either inject a fake transport
-(`pkg/azure/sdk_hermetic_test.go`) or be gated.
+way — new Azure-facing tests should either inject a fake transport (see the
+hermetic SDK tests in `pkg/azure/`) or be gated.
 
 Dead code is reported too: `make deadcode` runs `go tool deadcode -test`
-(pinned by the `tool` directive in `go.mod`), which lists
-functions unreachable from both the binary and the tests, and CI adds the
-findings to the job summary (non-blocking). It is empty today; keep it that
-way. Note that plain `go build`/`go vet` cannot detect unused package-level
-functions or methods.
+(pinned by the `tool` directive in `go.mod`), which lists functions unreachable
+from both the binary and the tests, and CI adds the findings to the job summary
+(non-blocking). Keep the report empty. Note that plain `go build`/`go vet`
+cannot detect unused package-level functions or methods.
 
 Coverage is **reported, not gated**: the workflow writes a per-package table to
-the job summary and uploads `cover.out`, `coverage.html` and the raw output as
-the `coverage` artifact. Locally use `make cover` (summary + worst-covered
-functions) or `make cover-html`. Treat coverage as a gap finder and a trend,
-not a quality score — statement coverage says a line ran, not that its
-behavior was asserted.
+the job summary and uploads the profile and HTML report as the `coverage`
+artifact. Locally use `make cover` (summary + worst-covered functions) or
+`make cover-html`. Treat coverage as a gap finder and a trend, not a quality
+score — statement coverage says a line ran, not that its behavior was asserted.
 
 ## Screenshots (optional, local only)
 
@@ -200,7 +203,7 @@ import -window root /tmp/lazyazure.png           # X11
 
 | Symptom | Cause / fix |
 |---------|-------------|
-| Headless test "Update not processed in time" | The main loop is blocked — a real deadlock or a lock held across a gocui call (AGENTS.md §1/§2) |
+| Headless test "Update not processed in time" | The main loop is blocked — a real deadlock or a lock held across a gocui call (see AGENTS.md → Concurrency and gocui) |
 | Headless test times out on `waitFor` | The async load never completed, or the injected key hit the wrong view; check `h.activePanel()` |
 | Injected keys seem dropped | Ensure you used `h.pressKey`/`h.typeText` (they sync). Never send to `ReplayedEvents` directly except via `h.injectKey` |
 | tmux pane empty | `wait_for` timeout — increase the timeout only after checking for a real hang |
