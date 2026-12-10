@@ -53,6 +53,42 @@ jobs:
     - name: Run tests
       run: make test-ci
 
+    # Coverage is reported, not gated: the job summary shows a per-package
+    # table and the full profile/HTML are attached as artifacts.
+    - name: Test coverage
+      run: |
+        set -o pipefail
+        go test -count=1 -coverprofile=cover.out ./... | tee coverage-output.txt
+        go tool cover -func=cover.out | tail -1
+        go tool cover -html=cover.out -o coverage.html
+        {
+          echo "### Test coverage"
+          echo ""
+          echo "| Package | Coverage |"
+          echo "| --- | --- |"
+          awk '/^ok/ {
+            pkg=""; cov="";
+            for (i = 1; i <= NF; i++) {
+              if ($i ~ /^github\.com\//) pkg = $i;
+              if ($i == "coverage:") cov = $(i+1);
+            }
+            sub("^github\.com/matsest/lazyazure/?", "", pkg);
+            if (pkg == "") pkg = "(root)";
+            if (cov != "") printf "| %s | %s |\n", pkg, cov;
+          }' coverage-output.txt
+          echo ""
+          echo "**Total:** $(go tool cover -func=cover.out | tail -1 | awk '{print $NF}')"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload coverage report
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage
+        path: |
+          cover.out
+          coverage.html
+          coverage-output.txt
+
     - name: Install tmux
       run: sudo apt-get update && sudo apt-get install -y tmux
 

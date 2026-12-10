@@ -167,6 +167,13 @@ network calls) are skipped unless `LAZYAZURE_TEST_LIVE=1` is set. Keep it that
 way — new Azure-facing tests should either inject a fake transport
 (`pkg/azure/sdk_hermetic_test.go`) or be gated.
 
+Coverage is **reported, not gated**: the workflow writes a per-package table to
+the job summary and uploads `cover.out`, `coverage.html` and the raw output as
+the `coverage` artifact. Locally use `make cover` (summary + worst-covered
+functions) or `make cover-html`. Treat coverage as a gap finder and a trend,
+not a quality score — statement coverage says a line ran, not that its
+behavior was asserted.
+
 ## Screenshots (optional, local only)
 
 Visual checks need a display server and a visible terminal; they are not usable

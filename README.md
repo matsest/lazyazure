@@ -296,6 +296,8 @@ The test suite is hermetic and fast (no Azure credentials or network needed):
 make test              # unit + headless GUI tests (~3s)
 make test-race         # same, with the race detector
 make test-integration  # tmux end-to-end suite (requires tmux; builds first)
+make cover             # per-package coverage + worst-covered functions
+make cover-html        # open the line-by-line HTML report
 ```
 
 There are two layers:
