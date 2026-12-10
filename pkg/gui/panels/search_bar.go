@@ -202,11 +202,12 @@ func (sb *SearchBar) DeleteWord() {
 // Cancel cancels the search and restores previous state
 func (sb *SearchBar) Cancel() {
 	sb.mu.Lock()
-	defer sb.mu.Unlock()
-
 	sb.searchText = ""
 	sb.updateView()
+	sb.mu.Unlock()
 
+	// Call callback outside of lock to avoid deadlock. The cancel handler runs
+	// on the gocui main loop and may re-enter the SearchBar (GetText etc.).
 	if sb.onCancel != nil {
 		sb.onCancel()
 	}
@@ -215,11 +216,13 @@ func (sb *SearchBar) Cancel() {
 
 // Confirm confirms the current search
 func (sb *SearchBar) Confirm() {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
+	// Read the callback under the lock, invoke it outside: see Cancel.
+	sb.mu.RLock()
+	onConfirm := sb.onConfirm
+	sb.mu.RUnlock()
 
-	if sb.onConfirm != nil {
-		sb.onConfirm()
+	if onConfirm != nil {
+		onConfirm()
 	}
 	utils.Log("SearchBar: Confirmed")
 }
