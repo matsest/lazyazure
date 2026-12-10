@@ -288,6 +288,32 @@ This project is still in an early phase so please add an issue before starting a
 
 Please check [existing issues](../../issues) first to avoid duplicates.
 
+### Testing
+
+The test suite is hermetic and fast (no Azure credentials or network needed):
+
+```bash
+make test              # unit + headless GUI tests (~3s)
+make test-race         # same, with the race detector
+make test-integration  # tmux end-to-end suite (requires tmux; builds first)
+```
+
+There are two layers:
+
+- **Headless GUI tests** (`pkg/gui/gui_headless_test.go`) run the real TUI on
+  gocui's in-memory simulation screen with injected key/mouse input. They cover
+  navigation, scrolling, focus, refresh, search, and every keybinding.
+- **tmux scripts** (`scripts/test-*.sh`) run the compiled binary in demo mode
+  against a real terminal to verify rendering and colors.
+
+Tests that talk to real Azure are opt-in:
+
+```bash
+LAZYAZURE_TEST_LIVE=1 go test ./pkg/azure/   # requires `az login`
+```
+
+See [docs/TUI_TESTING.md](docs/TUI_TESTING.md) for how to write tests.
+
 ## License
 
 [MIT](LICENSE)
