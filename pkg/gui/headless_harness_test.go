@@ -51,6 +51,13 @@ type fakeClient struct {
 	listRGsCalls  atomic.Int64
 	listResCalls  atomic.Int64
 	getResCalls   atomic.Int64
+
+	// Optional injected failures, set before the GUI starts (or before the
+	// triggering action). Nil means success.
+	subsErr   error
+	rgsErr    error
+	resErr    error
+	detailErr error
 }
 
 // newFakeClient builds a client with subCount subscriptions, rgCount resource
@@ -126,6 +133,9 @@ type fakeSubClient struct{ c *fakeClient }
 
 func (f *fakeSubClient) ListSubscriptions(ctx context.Context) ([]*domain.Subscription, error) {
 	f.c.listSubsCalls.Add(1)
+	if f.c.subsErr != nil {
+		return nil, f.c.subsErr
+	}
 	return f.c.subs, nil
 }
 
@@ -136,6 +146,9 @@ type fakeRGClient struct {
 
 func (f *fakeRGClient) ListResourceGroups(ctx context.Context) ([]*domain.ResourceGroup, error) {
 	f.c.listRGsCalls.Add(1)
+	if f.c.rgsErr != nil {
+		return nil, f.c.rgsErr
+	}
 	return f.c.rgs[f.subID], nil
 }
 
@@ -146,12 +159,18 @@ type fakeResClient struct {
 
 func (f *fakeResClient) ListResourcesByResourceGroup(ctx context.Context, resourceGroupName string) ([]*domain.Resource, error) {
 	f.c.listResCalls.Add(1)
+	if f.c.resErr != nil {
+		return nil, f.c.resErr
+	}
 	rgID := f.subID + "/resourceGroups/" + resourceGroupName
 	return f.c.res[rgID], nil
 }
 
 func (f *fakeResClient) GetResource(ctx context.Context, resourceID string, resourceType string) (*domain.Resource, error) {
 	f.c.getResCalls.Add(1)
+	if f.c.detailErr != nil {
+		return nil, f.c.detailErr
+	}
 	for _, resources := range f.c.res {
 		for _, r := range resources {
 			if r.ID == resourceID {
@@ -188,6 +207,31 @@ type headlessGui struct {
 // screen and waits for the initial data load. Cleanup quits the loop and
 // releases the event poller; it runs even when the test fails.
 func newHeadlessGui(t *testing.T, client *fakeClient) *headlessGui {
+	t.Helper()
+
+	h := newHeadlessGuiRaw(t, client)
+
+	// Wait for initial load: subscriptions listed AND rendered. SetItems
+	// happens before the UpdateAsync that renders the panel and resets the
+	// cursor, so waiting on Len() alone races with that cursor reset.
+	h.waitFor("initial subscriptions load", func() bool {
+		return h.gui.subList.Len() == len(client.subs)
+	})
+	h.waitFor("subscriptions panel rendered", func() bool {
+		return len(h.viewLines("subscriptions")) >= len(client.subs)
+	})
+	h.waitFor("user info load", func() bool {
+		h.gui.mu.RLock()
+		defer h.gui.mu.RUnlock()
+		return h.gui.currentUser != nil
+	})
+	return h
+}
+
+// newHeadlessGuiRaw starts the GUI and returns immediately after wiring it up,
+// without waiting for any initial data. Use it when the first load fails (so
+// there is no success state to wait for) and drive waits explicitly.
+func newHeadlessGuiRaw(t *testing.T, client *fakeClient) *headlessGui {
 	t.Helper()
 
 	g, err := gocui.NewGui(gocui.NewGuiOpts{
@@ -229,20 +273,6 @@ func newHeadlessGui(t *testing.T, client *fakeClient) *headlessGui {
 
 	t.Cleanup(func() { h.close() })
 
-	// Wait for initial load: subscriptions listed AND rendered. SetItems
-	// happens before the UpdateAsync that renders the panel and resets the
-	// cursor, so waiting on Len() alone races with that cursor reset.
-	h.waitFor("initial subscriptions load", func() bool {
-		return gui.subList.Len() == len(client.subs)
-	})
-	h.waitFor("subscriptions panel rendered", func() bool {
-		return len(h.viewLines("subscriptions")) >= len(client.subs)
-	})
-	h.waitFor("user info load", func() bool {
-		gui.mu.RLock()
-		defer gui.mu.RUnlock()
-		return gui.currentUser != nil
-	})
 	return h
 }
 

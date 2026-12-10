@@ -67,7 +67,9 @@ func NewClientWithMode(mode string) *Client {
 // GetUserInfo returns the demo user information
 func (c *Client) GetUserInfo(ctx context.Context) (*domain.User, error) {
 	// Simulate API delay
-	simulateDelay(100, 200)
+	if err := simulateDelay(ctx, 100, 200); err != nil {
+		return nil, err
+	}
 
 	select {
 	case <-ctx.Done():
@@ -80,7 +82,9 @@ func (c *Client) GetUserInfo(ctx context.Context) (*domain.User, error) {
 // VerifyAuthentication always succeeds in demo mode
 func (c *Client) VerifyAuthentication(ctx context.Context) error {
 	// Simulate authentication check
-	simulateDelay(50, 100)
+	if err := simulateDelay(ctx, 50, 100); err != nil {
+		return err
+	}
 
 	select {
 	case <-ctx.Done():
@@ -137,7 +141,9 @@ func NewDemoSubscriptionsClient(data *DemoData) *DemoSubscriptionsClient {
 
 // ListSubscriptions returns all demo subscriptions
 func (c *DemoSubscriptionsClient) ListSubscriptions(ctx context.Context) ([]*domain.Subscription, error) {
-	simulateDelay(150, 300)
+	if err := simulateDelay(ctx, 150, 300); err != nil {
+		return nil, err
+	}
 
 	select {
 	case <-ctx.Done():
@@ -149,7 +155,9 @@ func (c *DemoSubscriptionsClient) ListSubscriptions(ctx context.Context) ([]*dom
 
 // GetSubscription returns a specific demo subscription
 func (c *DemoSubscriptionsClient) GetSubscription(ctx context.Context, subscriptionID string) (*domain.Subscription, error) {
-	simulateDelay(100, 200)
+	if err := simulateDelay(ctx, 100, 200); err != nil {
+		return nil, err
+	}
 
 	select {
 	case <-ctx.Done():
@@ -179,7 +187,9 @@ func NewDemoResourceGroupsClient(client *Client, subscriptionID string) *DemoRes
 
 // ListResourceGroups returns all demo resource groups for a subscription
 func (c *DemoResourceGroupsClient) ListResourceGroups(ctx context.Context) ([]*domain.ResourceGroup, error) {
-	simulateDelay(200, 400)
+	if err := simulateDelay(ctx, 200, 400); err != nil {
+		return nil, err
+	}
 
 	select {
 	case <-ctx.Done():
@@ -210,7 +220,9 @@ func NewDemoResourcesClient(client *Client, subscriptionID string) *DemoResource
 // ListResourcesByResourceGroup returns all demo resources for a resource group
 // Returns resources with basic info only (no properties) to simulate lazy loading
 func (c *DemoResourcesClient) ListResourcesByResourceGroup(ctx context.Context, resourceGroupName string) ([]*domain.Resource, error) {
-	simulateDelay(200, 500)
+	if err := simulateDelay(ctx, 200, 500); err != nil {
+		return nil, err
+	}
 
 	select {
 	case <-ctx.Done():
@@ -246,7 +258,9 @@ func (c *DemoResourcesClient) ListResourcesByResourceGroup(ctx context.Context, 
 
 // GetResource returns a specific demo resource by ID
 func (c *DemoResourcesClient) GetResource(ctx context.Context, resourceID string, resourceType string) (*domain.Resource, error) {
-	simulateDelay(150, 350)
+	if err := simulateDelay(ctx, 150, 350); err != nil {
+		return nil, err
+	}
 
 	select {
 	case <-ctx.Done():
@@ -262,13 +276,22 @@ func (c *DemoResourcesClient) GetResource(ctx context.Context, resourceID string
 
 // simulateDelay sleeps for a random duration between min and max milliseconds
 // to simulate realistic API response times. No-op when disabled via
-// SetSimulatedDelay (used by tests).
-func simulateDelay(minMs, maxMs int) {
+// SetSimulatedDelay (used by tests). The sleep is cancelled when ctx is done,
+// so navigating away does not leave demo calls blocked on a timer.
+func simulateDelay(ctx context.Context, minMs, maxMs int) error {
 	if !simulatedDelayEnabled.Load() {
-		return
+		return nil
 	}
 	duration := time.Duration(minMs+(maxMs-minMs)/2) * time.Millisecond
-	time.Sleep(duration)
+	timer := time.NewTimer(duration)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Ensure interface compatibility with azure.Client
