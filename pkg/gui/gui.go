@@ -198,6 +198,7 @@ type Gui struct {
 	latestVersion       string
 	versionCheckPending bool
 	showingVersion      bool
+	temporaryStatus     string // short-lived status message (cleared by timer)
 	versionTimer        *time.Timer
 
 	// Loading state
@@ -2587,16 +2588,24 @@ func (gui *Gui) openPortalUrl(g *gocui.Gui, v *gocui.View) error {
 
 // showTemporaryStatus shows a temporary status message that reverts after a delay
 func (gui *Gui) showTemporaryStatus(message string) {
-	if gui.statusView == nil {
-		return
-	}
+	gui.mu.Lock()
+	gui.temporaryStatus = message
+	gui.mu.Unlock()
 
-	gui.statusView.Clear()
-	fmt.Fprint(gui.statusView, message)
+	// Render now; updateStatus keeps rendering it until the timer clears it.
+	gui.updateStatus()
 
-	// Restore normal status after 2 seconds
+	// Restore the normal status after a short delay. Only clear if a newer
+	// message has not replaced this one in the meantime.
 	go func() {
 		time.Sleep(StatusMessageDuration)
+
+		gui.mu.Lock()
+		if gui.temporaryStatus == message {
+			gui.temporaryStatus = ""
+		}
+		gui.mu.Unlock()
+
 		gui.g.UpdateAsync(func(g *gocui.Gui) error {
 			gui.updateStatus()
 			return nil
@@ -2931,11 +2940,19 @@ func (gui *Gui) updateStatus() {
 	gui.mu.RLock()
 	activePanel := gui.activePanel
 	showingVersion := gui.showingVersion
+	temporaryStatus := gui.temporaryStatus
 	gui.mu.RUnlock()
 
 	// If showing version info, display that instead
 	if showingVersion {
 		gui.renderVersionStatus()
+		return
+	}
+
+	// A temporary message must survive background status refreshes (e.g. a
+	// late loading update), otherwise it can flash for a single frame.
+	if temporaryStatus != "" {
+		fmt.Fprint(gui.statusView, temporaryStatus)
 		return
 	}
 

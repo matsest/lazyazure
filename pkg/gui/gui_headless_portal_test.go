@@ -121,6 +121,12 @@ func TestHeadlessPortalActionWithNoSelection(t *testing.T) {
 	h.waitFor("no-selection status", func() bool {
 		return strings.Contains(strings.Join(h.viewLines("status"), "\n"), "No subscription selected")
 	})
+	// Regression: a background status refresh (e.g. a late loading update)
+	// must not wipe the message.
+	h.onView(func() { h.gui.updateStatus() })
+	if got := strings.Join(h.viewLines("status"), "\n"); !strings.Contains(got, "No subscription selected") {
+		t.Fatalf("temporary status lost after a status refresh: %q", got)
+	}
 	h.typeText("c")
 	h.waitFor("no-selection copy status", func() bool {
 		line := strings.Join(h.viewLines("status"), "\n")
